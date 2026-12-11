@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Audit et lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7        # récupère le code
+      - uses: actions/setup-node@v7      # installe Node
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci                      # installe les dépendances
+      - name: Audit de sécurité
+        run: npm audit --audit-level=high
+      - name: Lint
+        run: npm run lint:check
+
+  build:
+    name: Build ${{ matrix.browser }}
+    needs: quality                       # attend que quality soit vert
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - browser: firefox
+            script: zip:firefox
+          - browser: chrome
+            script: zip
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Créer le package
+        run: npm run ${{ matrix.script }}
+      - name: Publier l'artefact
+        uses: actions/upload-artifact@v7
+        with:
+          name: extension-${{ matrix.browser }}
+          path: .output/*-${{ matrix.browser }}.zip
+          include-hidden-files: true     # .output = dossier caché
+          if-no-files-found: error
